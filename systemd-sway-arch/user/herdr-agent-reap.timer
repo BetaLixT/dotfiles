@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily suspend of long-idle Herdr agents
+
+[Timer]
+# Daily, not hourly: this stops live processes, and nothing is gained by
+# checking a 30-day threshold more often. 04:00 so it never lands mid-session.
+OnCalendar=*-*-* 04:00:00
+# Catch up after the laptop was asleep or off at 04:00.
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

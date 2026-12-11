@@ -1,0 +1,21 @@
+[Unit]
+Description=Reconcile and prune Herdr pane -> Claude session mappings
+Documentation=file:///home/dcruza/dotfiles/scripts/herdr-agent-reload.sh
+
+[Service]
+Type=oneshot
+# Belt-and-braces backstop for the SessionStart hook, which does the
+# time-critical work. This only reconciles: it backfills workspace/tab labels
+# the hook leaves blank, resolves each session's true cwd and transcript, and
+# catches sessions whose hook never fired. `save` MERGES, so running it while
+# agents are suspended cannot delete their rows.
+#
+# Exits 0 quietly when herdr is not running (before login, or after a stop) so
+# the timer does not accumulate failed units.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=HERDR_SOCKET_PATH=%h/.config/herdr/herdr.sock
+ExecStart=/bin/bash -c '/usr/bin/herdr status server >/dev/null 2>&1 || exit 0; exec %h/dotfiles/scripts/herdr-agent-reload.sh save'
+# Then drop rows whose pane is gone. Leading "-" so a refusal does not fail the
+# unit: prune deliberately aborts when more than half the rows look dead, which
+# is the correct outcome during a restart, not an error worth alerting on.
+ExecStart=-/bin/bash -c '/usr/bin/herdr status server >/dev/null 2>&1 || exit 0; exec %h/dotfiles/scripts/herdr-agent-reload.sh prune'

@@ -82,6 +82,15 @@ set $menu wmenu-run
 input "1739:52934:SYNA801A:00_06CB:CEC6_Touchpad" {
     natural_scroll enabled
     scroll_factor 0.3
+
+    # libinput defaults tap-to-click to OFF on this pad, so without this line
+    # only a physical press registers. tap_button_map lrm: 1 finger = left,
+    # 2 = right, 3 = middle.
+    tap enabled
+    tap_button_map lrm
+
+    # Tap and drag without holding the pad down: tap, then slide.
+    drag enabled
 }
 
 ### Key bindings
@@ -399,6 +408,14 @@ set $mon_samsung_lower "Samsung Electric Company S32B80P HNTT900055"
 # identifier trimmed reports "success: true" and silently matches nothing.
 set $mon_hdmi "Samsung Electric Company LS24DG30X H8CY100305   "
 
+# Samsung S27C31x, 1920x1080@75 max. Second HDMI panel, same role as $mon_hdmi
+# above: it stands in for the laptop screen.
+#
+# Unlike $mon_hdmi this serial has NO trailing spaces -- captured from
+# `swaymsg -t get_outputs` and length-checked, not assumed. The serial is
+# unique, so EDID keying is safe (contrast the ASUS pair, which share one).
+set $mon_hdmi_s27c31 "Samsung Electric Company S27C31x H9DW800511"
+
 output DP-5 scale 1
 output DP-6 scale 1
 output $mon_samsung_lower scale 1.5
@@ -416,6 +433,15 @@ output eDP-1 pos 1520 1440
 # NOTHING logged by sway or the kernel, because the fault is below both.
 # Dropping to 120 fixed it. Available rates: 180, 120, 119.9, 60, 59.9, 50.
 output $mon_hdmi mode 1920x1080@120Hz pos 1520 1440
+# Same position again: this panel also stands in for the laptop screen.
+#
+# 60Hz, NOT the 120Hz pinned above. That 120 is a bandwidth workaround specific
+# to the LS24DG30X, which advertises 180 over a dock that cannot carry it --
+# nothing to inherit. This panel tops out at 74.973Hz, so 120 would simply not
+# apply. 60 is its EDID-preferred mode and what sway already selected; pinning
+# it just makes the result deterministic across docks. 1920x1080@75Hz is
+# available (~150MHz, well inside HDMI 1.4) if you want the smoother rate.
+output $mon_hdmi_s27c31 mode 1920x1080@60Hz pos 1520 1440
 output DP-5 pos 3440 1440
 output DP-6 pos 3440 240
 output $mon_samsung_lower pos 3440 1440
@@ -423,13 +449,28 @@ output $mon_samsung_upper pos 3440 0
 
 # Desk (Samsung) target first, portable (ASUS) as fallback, so a workspace
 # lands on the equivalent physical position in either setup.
-workspace 1 output $mon_hdmi eDP-1
-workspace 2 output $mon_hdmi eDP-1
-workspace 3 output $mon_hdmi eDP-1
-workspace 4 output $mon_hdmi eDP-1
-workspace 10 output $mon_samsung_lower DP-5
-workspace 8 output $mon_samsung_upper DP-6
-workspace 9 output $mon_samsung_upper DP-6
+#
+# Workspaces 1-4 list both HDMI panels before eDP-1. Sway takes the first
+# output in the list that is actually connected, so whichever HDMI monitor is
+# plugged in claims them and the laptop screen is the last resort. The two are
+# never expected to be connected at once; if they are, $mon_hdmi wins.
+workspace 1 output $mon_hdmi $mon_hdmi_s27c31 eDP-1
+workspace 2 output $mon_hdmi $mon_hdmi_s27c31 eDP-1
+workspace 3 output $mon_hdmi $mon_hdmi_s27c31 eDP-1
+workspace 4 output $mon_hdmi $mon_hdmi_s27c31 eDP-1
+# eDP-1 is the last resort on these three as well. Without it, undocking
+# leaves 8/9/10 assigned only to outputs that no longer exist, and switching
+# to one puts sway in a state where the pointer warp lands outside every
+# output: motion still works, clicks hit nothing.
+workspace 10 output $mon_samsung_lower DP-5 eDP-1
+workspace 8 output $mon_samsung_upper DP-6 eDP-1
+workspace 9 output $mon_samsung_upper DP-6 eDP-1
+
+# Do not teleport the cursor on focus changes. The default (`output`) warps it
+# to the centre of the newly focused output on every workspace switch, which is
+# what broke clicks while undocked. Leaving the cursor where it is costs
+# nothing and removes a whole class of stranded-pointer bugs.
+mouse_warping none
 
 # Lid switch. Per sway(5) the switch is ON when the lid is SHUT.
 #

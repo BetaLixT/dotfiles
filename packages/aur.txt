@@ -11,7 +11,6 @@ ngrok
 postman-bin
 powershell-bin
 rofi-bluetooth-git
-rslsync
 storageexplorer
 wlprop
 xdg-desktop-portal-termfilechooser-git

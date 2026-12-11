@@ -13,6 +13,30 @@ vim.cmd("set clipboard=unnamedplus")
 vim.cmd("set shiftwidth=2")
 vim.cmd("set tabstop=2")
 
+-- Prose filetypes wrap, overriding the global nowrap above: code wants long
+-- lines intact, but text meant for reading shouldn't need horizontal scrolling.
+-- linebreak wraps at word boundaries; breakindent keeps wrapped list items
+-- aligned. Display-only, the file itself is untouched.
+local prose_filetypes = {
+    "markdown", "text", "gitcommit", "rst", "asciidoc", "org", "norg",
+    "tex", "plaintex", "mail",
+}
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = prose_filetypes,
+    callback = function(args)
+        vim.opt_local.wrap = true
+        vim.opt_local.linebreak = true
+        vim.opt_local.breakindent = true
+
+        -- j/k move by screen line so they step through a wrapped paragraph
+        -- instead of jumping over it. With a count they stay on real lines,
+        -- so relativenumber jumps like 5j still land where the number says.
+        local o = { buffer = args.buf, expr = true, silent = true }
+        vim.keymap.set({ "n", "x" }, "j", "v:count == 0 ? 'gj' : 'j'", o)
+        vim.keymap.set({ "n", "x" }, "k", "v:count == 0 ? 'gk' : 'k'", o)
+    end,
+})
+
 
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not vim.loop.fs_stat(lazypath) then
@@ -58,6 +82,28 @@ require("lazy").setup({
         branch = "main",   -- `master` is frozen upstream at Neovim 0.11
         lazy = false,      -- upstream: "This plugin does not support lazy-loading"
         build = ":TSUpdate",
+    },
+    {
+        -- In-buffer markdown rendering: heading backgrounds, aligned tables,
+        -- concealed link/emphasis syntax, callouts. Chosen over an external
+        -- pager (glow) because the buffer stays a buffer: real vim motions,
+        -- counts, `/` search, marks and yank all work, and anchor links can
+        -- be followed. The line under the cursor un-renders to raw markdown,
+        -- so reading and editing are the same mode.
+        --
+        -- Defaults are deliberate here: it renders in normal mode only, which
+        -- is the behaviour we want. Toggle with <leader>mr when the raw
+        -- source matters (checking table pipes, copying a link target).
+        "MeanderingProgrammer/render-markdown.nvim",
+        dependencies = {
+            "nvim-treesitter/nvim-treesitter",
+            "nvim-tree/nvim-web-devicons",
+        },
+        ft = { "markdown" },
+        opts = {},
+        keys = {
+            { "<leader>mr", "<cmd>RenderMarkdown toggle<cr>", desc = "Markdown: toggle rendering" },
+        },
     },
     { "mbbill/undotree" },
     { "nvim-lua/lsp-status.nvim" },
@@ -167,6 +213,10 @@ require("nvim-treesitter").install({
     "c", "lua", "vim", "vimdoc", "query",
     "javascript", "typescript", "go", "dockerfile",
     "python", "rust", "zig", "c_sharp", "razor", "yaml", "json",
+    -- markdown_inline is not optional: it parses link/emphasis/code spans
+    -- inside a line. Without it render-markdown.nvim draws headings and
+    -- tables but leaves inline syntax raw.
+    "markdown", "markdown_inline",
 })
 
 -- No pattern filter: pcall means any buffer with an available parser gets

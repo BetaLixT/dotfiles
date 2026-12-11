@@ -145,6 +145,36 @@ export PATH=$HOME/go/bin:$PATH
 export PATH=$HOME/.cargo/bin:$PATH
 export EDITOR=nvim
 
+# Claude Code inside Herdr: render inline instead of fullscreen.
+#
+# The fullscreen renderer draws on the terminal's ALTERNATE screen, and rows
+# that leave the alt screen never enter Herdr's scrollback. So in an agent pane
+# copy mode can only ever reach the visible screen -- paging up finds nothing,
+# because there is nothing there. Measured on an identical workload:
+#   with this var    scrollback = 98 rows
+#   without it       scrollback =  0 rows
+#
+# OPT-IN ONLY. Applying this to every Herdr pane was tried and REVERTED on
+# 2026-11-17: it makes scrolling feel broken. Inline means Claude repaints its
+# whole viewport into the MAIN buffer, so scrollback fills with torn, partial,
+# duplicated frames -- the same paragraph appears three or four times a few
+# rows apart, out of order. Scrollback exists, but it is not readable history,
+# and scrolling through it looks like a bug. Verified by reading a pane back:
+# `herdr pane read <pane> --source recent` showed the same block repeated.
+#
+# The other costs are real too: inline loses the /diff side panel and mouse
+# support in /config and /skills, which are fullscreen-only.
+#
+# So turn it on per-agent, only when you actually need to select text out of a
+# Claude pane with copy mode:   CLAUDE_INLINE=1 claude
+# Read at startup, so a running agent keeps whichever mode it launched with.
+#
+# For the usual "I want to copy something out of an agent pane" case, prefer:
+#   prefix+e                                  scrollback -> nvim
+#   herdr pane read <pane> --source recent    scrollback -> stdout
+#   /export inside Claude                     the conversation, cleanly
+[ "${HERDR_ENV:-}" = 1 ] && [ "${CLAUDE_INLINE:-}" = 1 ] && export CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1
+
 export JAVA_HOME=/usr/bin/java
 
 export NVM_DIR="$HOME/.nvm"

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Neovim (Markdown)
+Comment=Read markdown rendered, in a terminal
+Icon=nvim
+
+# Terminal=false is deliberate and load-bearing. /usr/bin/xdg-open does not
+# parse the Terminal= key at all (grep it -- there are no matches), so a
+# Terminal=true entry is exec'd with no tty and dies silently. That is the
+# bug that made `xdg-open foo.md` do nothing. We spawn the terminal here.
+Terminal=false
+Exec=alacritty --class md-reader -e nvim -- %f
+
+# Handler, not an app: keep it out of the rofi launcher.
+NoDisplay=true
+MimeType=text/markdown;

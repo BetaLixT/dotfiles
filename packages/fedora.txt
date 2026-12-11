@@ -54,6 +54,11 @@ brightnessctl
 imv
 pcmanfm
 xdg-utils
+# Gives xdg-mime a glob-based detector. Without it xdg-mime falls back to
+# `file --mime-type`, which sniffs content and calls every .md text/plain --
+# so xdg-open routes markdown to the plain-text handler instead of the
+# markdown one. Fedora capitalises this package name; Arch does not.
+perl-File-MimeInfo
 xdg-desktop-portal
 xdg-desktop-portal-wlr
 xdg-user-dirs
@@ -99,6 +104,10 @@ libva-intel-media-driver
 
 # --- power / laptop ---
 tlp
+# Thunderbolt/USB4 device manager. Without it the Thunderbolt security
+# level stays at 'user' with nothing to approve devices, so a dock is
+# detected and then silently does nothing -- no USB, no ethernet, no audio.
+bolt
 
 # --- memory / system tuning (from the OOM work) ---
 earlyoom

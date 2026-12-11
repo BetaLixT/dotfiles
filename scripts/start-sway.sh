@@ -60,5 +60,78 @@ case "${SWAY_LOG_LEVEL:-verbose}" in
         ;;
 esac
 
-exec systemd-cat --identifier=sway --stderr-priority=info \
-     sway "${LOG_FLAG[@]}" "$@"
+# ---------------------------------------------------------------------------
+# DEATH RECORDER
+#
+# Added 2026-12-08, after sway vanished twice in 39 seconds leaving no log line
+# and no coredump. Everything downstream only reported "Broken pipe", which
+# says sway was already gone and tells us nothing about what removed it. The
+# post-mortem ruled out OOM, GPU, dock, upgrades, greetd, journald, the herdr
+# reaper, a deliberate `swaymsg exit`, and the getty@tty1 TTYVHangup that
+# killed a session on 2026-09-11. A signal arrived from something unidentified.
+#
+# WHY THIS FILE AND NOT THE JOURNAL: sway's stderr IS a journald socket (that
+# is what systemd-cat sets up below), so the journal is a suspect in its own
+# disappearance -- if that socket breaks, sway dies on its next write and the
+# evidence dies with it. This log is an ordinary append-only file, written by
+# the wrapper, on a completely separate path.
+SWAY_SESSION_LOG="${XDG_STATE_HOME:-$HOME/.local/state}/sway/session.log"
+mkdir -p "${SWAY_SESSION_LOG%/*}" 2>/dev/null || true
+
+# Every write is `|| true`. This script is the login path: a failure to log
+# must never be a failure to start a desktop.
+record() {
+    printf '%s  %s\n' "$(date -Is 2>/dev/null)" "$*" >>"$SWAY_SESSION_LOG" 2>/dev/null || true
+}
+
+# WHY `exec` IS GONE. It used to be `exec systemd-cat ... sway`, which replaced
+# this shell with sway -- efficient, but it means nothing survives to observe
+# how sway ended. Staying alive as a parent costs one idle bash process and
+# buys the exit status, which is the single fact we have been missing: bash
+# reports a signalled child as 128+N, so SIGTERM is 143, SIGHUP 129, SIGKILL
+# 137, SIGPIPE 141. That number names the killer.
+sway_pid=""
+
+# Signals aimed at the wrapper are recorded and then PASSED ON, so an ordinary
+# clean shutdown still behaves exactly as before -- this observes, it does not
+# intercept. SIGKILL cannot be trapped by anyone; if that is what is happening
+# we will see it in sway's exit status instead.
+forward() {
+    record "wrapper got SIG$1 -> forwarding to sway pid ${sway_pid:-none}"
+    if [ -n "$sway_pid" ]; then
+        kill -s "$1" "$sway_pid" 2>/dev/null || true
+    fi
+}
+for _sig in HUP INT TERM USR1 USR2; do
+    # shellcheck disable=SC2064  # expand _sig now, deliberately
+    trap "forward $_sig" "$_sig"
+done
+unset _sig
+
+record "=== sway starting (level ${SWAY_LOG_LEVEL:-verbose}, pid $$) ==="
+
+systemd-cat --identifier=sway --stderr-priority=info \
+     sway "${LOG_FLAG[@]}" "$@" &
+# systemd-cat execs sway in place, so this PID is sway's own.
+sway_pid=$!
+
+# `wait` returns early (128+N) when a trapped signal arrives, even though the
+# child is still running. Loop until the child is genuinely reaped, otherwise
+# a forwarded signal would be misreported as sway's own death.
+status=0
+while :; do
+    wait "$sway_pid"
+    status=$?
+    kill -0 "$sway_pid" 2>/dev/null || break
+done
+
+if [ "$status" -gt 128 ]; then
+    _n=$(( status - 128 ))
+    _name=$(kill -l "$_n" 2>/dev/null || true)
+    record "sway KILLED BY SIG${_name:-?} (signal $_n, status $status)"
+else
+    record "sway exited normally (status $status)"
+fi
+record "=== session over, $(uptime -p 2>/dev/null) ==="
+
+exit "$status"

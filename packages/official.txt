@@ -7,6 +7,7 @@ base-devel
 bc
 bluez
 bluez-utils
+bolt
 brightnessctl
 btop
 btrfs-progs
@@ -76,6 +77,7 @@ pacman-contrib
 pandoc-cli
 pavucontrol
 pcmanfm
+perl-file-mimeinfo
 pipewire
 pipewire-alsa
 pipewire-pulse

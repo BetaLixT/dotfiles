@@ -1,0 +1,13 @@
+[Unit]
+Description=Reconcile Herdr agent session mappings hourly
+
+[Timer]
+# Low frequency on purpose: the SessionStart hook records a mapping the moment
+# a session is born, so this is only a safety net. A full save is ~0.2s.
+OnCalendar=hourly
+# Catch up after a reboot or a suspended laptop.
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target

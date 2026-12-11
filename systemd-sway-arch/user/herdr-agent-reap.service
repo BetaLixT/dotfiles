@@ -1,0 +1,19 @@
+[Unit]
+Description=Suspend Herdr Claude agents idle for 30+ days
+
+[Service]
+Type=oneshot
+# Unlike herdr-agent-save, this EXITS LIVE PROCESSES. It is safe because every
+# suspend is reversible -- `herdr-agent-reload revive <pane>` or ctrl+a r
+# restores the conversation -- and because reap runs `save` first, refuses any
+# agent whose transcript is missing (unrevivable), and only touches agents
+# reporting idle, re-checked immediately before each exit.
+#
+# "Idle" is measured by the last HUMAN turn in the transcript, not file mtime:
+# a server restart rewrites every transcript at once and would make every agent
+# look fresh forever.
+#
+# --max caps a single run so a bad threshold cannot clear the board.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=HERDR_SOCKET_PATH=%h/.config/herdr/herdr.sock
+ExecStart=/bin/bash -c '/usr/bin/herdr status server >/dev/null 2>&1 || exit 0; exec %h/.local/bin/herdr-agent-reload reap --older-than=30 --max=10'

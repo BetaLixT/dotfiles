@@ -106,10 +106,51 @@ switch_workspace = "prefix+shift+1..9"
 # whole reason the home row does nothing in the workspace list: h/j/k/l there
 # are navigate_pane_*, not workspace movement.
 #
-# Shift is load-bearing here. Plain "j"/"k" collide with navigate_pane_down/up,
-# and that collision is NOT reported -- see the collision note at the top.
-navigate_workspace_up = "shift+k"
-navigate_workspace_down = "shift+j"
+# Home row moves the WORKSPACE selection; arrows move pane focus. This is a
+# deliberate swap of Herdr's defaults, which have it the other way round.
+#
+# Plain "j"/"k" collide with navigate_pane_down/up unless those are moved too,
+# and that collision is NOT reported -- `config check` says "config: ok" and one
+# of them silently wins. So all four are assigned EXPLICITLY below; do not drop
+# the navigate_pane_up/down lines thinking they are redundant defaults.
+#
+# Full navigate-mode map, no overlaps:
+#   k / j        workspace selection up / down
+#   up / down    pane focus up / down
+#   h / l        pane focus left / right (arrows are always aliases for these)
+navigate_workspace_up = "k"
+navigate_workspace_down = "j"
+navigate_pane_up = "up"
+navigate_pane_down = "down"
+
+# Tab switching, matching ~/.tmux.conf:
+#   bind -r C-h previous-window   -> previous_tab
+#   bind -r C-l next-window       -> next_tab
+# Herdr's defaults were prefix+n / prefix+p, which have NO basis in this tmux
+# config: `p` there is paste-buffer and `n` is not bound to next-window at all.
+# So the defaults were actively misleading rather than merely different.
+# Moving these leaves prefix+n and prefix+p unbound, which is intended.
+previous_tab = "prefix+ctrl+h"
+next_tab = "prefix+ctrl+l"
+
+# Session navigator (find/jump to a workspace, tab or pane) on prefix+f for
+# "find". Herdr's default is prefix+g, which this vacates. "f" is bound by no
+# Herdr default, so nothing is displaced.
+#
+# Note this is Herdr's only search-like action -- there is no `search` key in
+# the 0.8.2 schema. Scrollback search lives inside copy_mode (prefix+[) and is
+# not rebindable from config, same as tmux keeping it in the copy-mode table.
+goto = "prefix+f"
+
+# Keyboard select/copy mode in the focused pane, matching ~/.tmux.conf:
+#   bind Enter copy-mode
+# Herdr's default is prefix+[ (the vi-ish spelling), which this vacates.
+# Use the literal "enter"; "return" also validates but "enter" is the spelling
+# the shipped default config documents.
+#
+# The keys INSIDE copy mode are not configurable from config.toml -- there is
+# no copy-mode key table in the 0.8.2 schema. prefix+? lists them live.
+copy_mode = "prefix+enter"
 
 # Left at Herdr defaults because they ALREADY match tmux:
 #   focus_pane_left/down/up/right = prefix+h/j/k/l   (tmux: select-pane -L/D/U/R)
@@ -123,6 +164,60 @@ navigate_workspace_down = "shift+j"
 #   rename_tab default (prefix+shift+t) is REPLACED above, not kept
 #   workspace_picker             = prefix+w    (opens navigate mode)
 #   close_workspace              = prefix+shift+d
+
+# Pane resize, matching ~/.tmux.conf's `bind -r M-h/j/k/l resize-pane`.
+# Herdr's resize_mode (a mode you enter, then move) has no tmux analogue; the
+# resize_pane_* actions resize directly and are the real equivalent. They are
+# UNSET by default, which is why nothing happened on alt+hjkl before.
+#
+# No collision with focus_pane_* (prefix+h/j/k/l) -- alt makes them distinct.
+#
+# VERIFIED WORKING by keypress. Worth recording precisely, because the rule is
+# narrower than it first looked: it is SHIFTED PUNCTUATION that dies through
+# tmux -> herdr ("$" = shift+4), not modifiers generally. alt+letter arrives
+# fine, and arrives here even though .tmux.conf also binds M-h/j/k/l at its own
+# prefix -- Herdr claims the chord first.
+resize_pane_left = "prefix+alt+h"
+resize_pane_down = "prefix+alt+j"
+resize_pane_up = "prefix+alt+k"
+resize_pane_right = "prefix+alt+l"
+
+# resize_mode parked off its prefix+r default, which prefix+r needs below.
+# It is redundant now that resize_pane_* resize directly. Moving it EXPLICITLY
+# matters: leaving it at the default silently wins over the custom command and
+# `config check` reports a clean "config: ok" either way. Verified:
+#   resize_mode="prefix+r" + command prefix+r
+#     -> "prefix+r: kept keys.resize_mode, disabled keys.command[0].key"
+resize_mode = "prefix+shift+v"
+
+# ctrl+a r -- revive the suspended Claude agent in the FOCUSED pane.
+#
+# Herdr 0.8.2 has no multi-key chords, so the intended `ctrl+a a r` is not
+# expressible: prefix+a+r, "prefix+a r", prefix+ar and prefix+a,r all fail
+# validation. One chord after the prefix is the only option.
+#
+# --focused, NOT --current: a [[keys.command]] fires outside any pane's shell.
+# The docs are explicit that custom commands do NOT receive $HERDR_PANE_ID and
+# should use $HERDR_ACTIVE_PANE_ID, which Herdr sets for them -- --focused now
+# reads that directly instead of round-tripping through `herdr pane current`.
+#
+# Wrapped in /bin/sh -c so the REVIVE_NOTIFY=1 prefix is guaranteed to be
+# parsed as an env assignment rather than an argv element.
+#
+# type = "shell" runs detached; it must not open a pane of its own. Absolute
+# path because a detached command does not get the interactive shell's PATH.
+# VERIFIED WORKING by keypress.
+#
+# REVIVE_NOTIFY=1 makes the script report via `herdr notification show` instead
+# of stderr. Detached means stderr goes NOWHERE, so without this every refusal
+# ("already running claude", "no transcript on disk") is silent and the key
+# looks broken. A corner toast, not type = "popup" -- a popup would take focus
+# and break the --focused lookup this command depends on.
+[[keys.command]]
+key = "prefix+r"
+type = "shell"
+command = "/bin/sh -c 'REVIVE_NOTIFY=1 exec /home/dcruza/.local/bin/herdr-agent-reload revive --focused'"
+description = "revive suspended agent"
 
 [ui]
 agent_panel_sort = "priority"

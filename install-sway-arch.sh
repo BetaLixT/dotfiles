@@ -194,6 +194,13 @@ git clone https://github.com/dangooddd/kanagawa.yazi.git $HOME/.config/yazi/flav
 # Default applications
 ln -sf $DIR/mimeapps/mimeapps.list $HOME/.config/mimeapps.list
 
+# Desktop entries we own. Linked file by file, not as a directory: other
+# programs (plexamp, Brave PWAs) write their own entries into this same
+# directory, so replacing it with a symlink would lose them.
+mkdir -p $HOME/.local/share/applications
+ln -sf $DIR/applications/nvim-md.desktop $HOME/.local/share/applications/nvim-md.desktop
+update-desktop-database $HOME/.local/share/applications 2>/dev/null || true
+
 # GTK theme
 mkdir -p $HOME/.config/gtk-3.0 $HOME/.config/gtk-4.0
 ln -sf $DIR/gtk-3.0/settings.ini $HOME/.config/gtk-3.0/settings.ini
@@ -243,6 +250,29 @@ sudo install -Dm755 $DIR/scripts/start-sway.sh /usr/local/bin/start-sway
 # session.json and logs, which must stay local and out of the repo.
 mkdir -p $HOME/.config/herdr
 ln -sf $DIR/herdr/config.toml $HOME/.config/herdr/config.toml
+
+# Herdr <-> Claude integration. Installs the SessionStart hook that reports
+# Claude's session id to Herdr, recorded in session.json as `agent_session`.
+# Without it Herdr restores panes and cwds after a reboot but every agent comes
+# back as a bare shell -- it can DETECT a running Claude without this, but
+# detection is process-sniffing and carries no session id, so nothing can be
+# resumed. Herdr owns ~/.claude/hooks/herdr-agent-state.sh; never vendor it.
+command -v herdr >/dev/null 2>&1 && herdr integration install claude
+
+# Suspend/revive helper for Claude agents in Herdr panes (saves RAM: an idle
+# agent costs ~190MB). Needs to be on PATH because the Claude hook below
+# invokes it by absolute path into ~/.local/bin.
+mkdir -p $HOME/.local/bin
+ln -sf $DIR/scripts/herdr-agent-reload.sh $HOME/.local/bin/herdr-agent-reload
+
+# Register `herdr-agent-reload record` as a Claude SessionStart hook. This
+# writes into ~/.claude/settings.json, which is NOT tracked in this repo, so it
+# must be re-applied per machine. Idempotent: safe to re-run.
+#
+# WHY SessionStart and not SessionEnd: Herdr clears `agent_session` the instant
+# an agent exits, so recording at exit races that and loses whenever the agent
+# is killed or the box freezes. Recording at start cannot race.
+$HOME/.local/bin/herdr-agent-reload install-hook
 
 # Homelab CA (step-ca at pca.betalixt.intra). Three stores need it separately:
 #
@@ -410,3 +440,11 @@ sudo systemctl restart earlyoom   # pick up /etc/default/earlyoom if already run
 
 systemctl --user daemon-reload
 systemctl --user enable --now battery-monitor.timer
+# Hourly reconciler for the pane -> session mapping. Only a backstop: the
+# SessionStart hook above does the time-critical work. `save` MERGES, so this
+# can never delete the rows of agents that are currently suspended.
+systemctl --user enable --now herdr-agent-save.timer
+# Daily suspend of agents with no human turn in 30 days. This stops live
+# processes, but every suspend is reversible (ctrl+a r / `revive`), it runs
+# `save` first, skips anything whose transcript is missing, and caps each run.
+systemctl --user enable --now herdr-agent-reap.timer

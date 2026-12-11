@@ -23,3 +23,19 @@
 brave-bin
 microsoft-edge-stable-bin
 zen-browser-bin
+#
+# Resilio Sync. Dropped 2026-11-17 after the third system freeze.
+#
+# Rationale: a continuous background sync daemon on a laptop whose NVMe
+# thermally throttles under sustained write load. It held 3.0 GB RSS and kept
+# the drive busy; during the 2026-11-17 investigation, stopping it dropped I/O
+# pressure from 82% to 47% and freed 3 GB. It also appears in the 2026-03-30
+# lockup notes ("journal ends abruptly ... with rslsync spam"), so it has now
+# been present at two of the three freezes. See docs/freeze-diagnosis.md.
+#
+# Both units are masked on this machine (system and --user). The package is
+# still installed, which is exactly why this entry is needed: aur.txt is
+# regenerated from `pacman -Qemq` and would otherwise re-add it.
+#
+# Cost: no file sync at all. Choose a replacement deliberately if you need one.
+rslsync
